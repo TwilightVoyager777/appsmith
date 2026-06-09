@@ -27,6 +27,10 @@ public interface ApplicationServiceCE extends CrudService<Application, String> {
 
     Flux<Application> findByWorkspaceId(String workspaceId, AclPermission permission);
 
+    Mono<Application> updateTags(String branchedApplicationId, List<String> tags);
+
+    Flux<Application> findByWorkspaceIdAndTag(String workspaceId, String tag);
+
     Flux<Application> findByWorkspaceIdAndBaseApplicationsInRecentlyUsedOrder(String workspaceId);
 
     Flux<Application> findByWorkspaceIdAndBaseApplicationsInAlphabeticalOrder(String workspaceId);

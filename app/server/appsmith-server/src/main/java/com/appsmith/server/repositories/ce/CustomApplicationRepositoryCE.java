@@ -20,6 +20,8 @@ public interface CustomApplicationRepositoryCE extends AppsmithRepository<Applic
 
     Flux<Application> findByWorkspaceId(String workspaceId, AclPermission permission);
 
+    Flux<Application> findByWorkspaceIdAndTag(String workspaceId, String tag, AclPermission permission);
+
     Flux<Application> findByMultipleWorkspaceIds(Set<String> workspaceIds, AclPermission permission);
 
     /**

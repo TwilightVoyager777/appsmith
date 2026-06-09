@@ -58,6 +58,15 @@ public class CustomApplicationRepositoryCEImpl extends BaseAppsmithRepositoryImp
     }
 
     @Override
+    public Flux<Application> findByWorkspaceIdAndTag(String workspaceId, String tag, AclPermission permission) {
+        return queryBuilder()
+                .criteria(Bridge.<Application>equal(Application.Fields.workspaceId, workspaceId)
+                        .equal(Application.Fields.tags, tag))
+                .permission(permission)
+                .all();
+    }
+
+    @Override
     public Flux<Application> findByMultipleWorkspaceIds(Set<String> workspaceIds, AclPermission permission) {
         return queryBuilder()
                 .criteria(Bridge.in(Application.Fields.workspaceId, workspaceIds))

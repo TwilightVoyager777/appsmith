@@ -211,6 +211,10 @@ public class ApplicationCE extends BaseDomain implements ArtifactCE {
     @JsonView(Views.Public.class)
     String forkedFromTemplateTitle;
 
+    // User-defined labels used to organize and search applications within a workspace.
+    @JsonView({Views.Public.class, Git.class})
+    List<String> tags;
+
     // This constructor is used during clone application. It only deeply copies selected fields. The rest are either
     // initialized newly or is left up to the calling function to set.
     public ApplicationCE(ApplicationCE application) {
@@ -270,6 +274,7 @@ public class ApplicationCE extends BaseDomain implements ArtifactCE {
                                 : new Application.ThemeSetting());
         this.unpublishedCustomJSLibs = application.getUnpublishedCustomJSLibs();
         this.collapseInvisibleWidgets = application.getCollapseInvisibleWidgets();
+        this.tags = application.getTags() == null ? null : new ArrayList<>(application.getTags());
     }
 
     public void exportApplicationPages(final Map<String, String> pageIdToNameMap) {

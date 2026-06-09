@@ -4668,4 +4668,107 @@ public class ApplicationServiceCETest {
                 .expectErrorMatches(thr -> thr instanceof AppsmithException)
                 .verify();
     }
+
+    /* Tests for Application Tags */
+
+    @Test
+    @WithUserDetails(value = "api_user")
+    public void updateTags_withMixedInput_normalizesAndPersistsTags() {
+        Application application = new Application();
+        application.setName("AppTags NormalizeTest");
+
+        Mono<Application> resultMono = applicationPageService
+                .createApplication(application, workspaceId)
+                .flatMap(created -> applicationService.updateTags(
+                        created.getId(), List.of(" Sales ", "sales", "", "  ", "Reports")))
+                .flatMap(updated -> applicationService.getById(updated.getId()));
+
+        StepVerifier.create(resultMono)
+                .assertNext(persisted -> {
+                    // trimmed, blanks dropped, case-insensitive dedupe keeping first-seen casing
+                    assertThat(persisted.getTags()).containsExactly("Sales", "Reports");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @WithUserDetails(value = "api_user")
+    public void updateTags_withTooManyTags_throwsInvalidParameter() {
+        Application application = new Application();
+        application.setName("AppTags TooManyTest");
+
+        List<String> tooManyTags = new ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            tooManyTags.add("tag-" + i);
+        }
+
+        Mono<Application> resultMono = applicationPageService
+                .createApplication(application, workspaceId)
+                .flatMap(created -> applicationService.updateTags(created.getId(), tooManyTags));
+
+        StepVerifier.create(resultMono)
+                .expectErrorMatches(throwable -> throwable instanceof AppsmithException
+                        && ((AppsmithException) throwable).getError() == AppsmithError.INVALID_PARAMETER)
+                .verify();
+    }
+
+    @Test
+    @WithUserDetails(value = "api_user")
+    public void updateTags_withTooLongTag_throwsInvalidParameter() {
+        Application application = new Application();
+        application.setName("AppTags TooLongTest");
+
+        String tooLongTag = "a".repeat(31);
+
+        Mono<Application> resultMono = applicationPageService
+                .createApplication(application, workspaceId)
+                .flatMap(created -> applicationService.updateTags(created.getId(), List.of(tooLongTag)));
+
+        StepVerifier.create(resultMono)
+                .expectErrorMatches(throwable -> throwable instanceof AppsmithException
+                        && ((AppsmithException) throwable).getError() == AppsmithError.INVALID_PARAMETER)
+                .verify();
+    }
+
+    @Test
+    @WithUserDetails(value = "api_user")
+    public void updateTags_withNull_clearsExistingTags() {
+        Application application = new Application();
+        application.setName("AppTags ClearTest");
+
+        Mono<Application> resultMono = applicationPageService
+                .createApplication(application, workspaceId)
+                .flatMap(created -> applicationService.updateTags(created.getId(), List.of("keep", "me")))
+                .flatMap(tagged -> applicationService.updateTags(tagged.getId(), null))
+                .flatMap(cleared -> applicationService.getById(cleared.getId()));
+
+        StepVerifier.create(resultMono)
+                .assertNext(persisted -> assertThat(persisted.getTags()).isEmpty())
+                .verifyComplete();
+    }
+
+    @Test
+    @WithUserDetails(value = "api_user")
+    public void findByWorkspaceIdAndTag_returnsOnlyMatchingApplications() {
+        Application financeApp = new Application();
+        financeApp.setName("AppTags Finance");
+        Application hrApp = new Application();
+        hrApp.setName("AppTags HR");
+
+        Mono<List<Application>> resultMono = applicationPageService
+                .createApplication(financeApp, workspaceId)
+                .flatMap(created -> applicationService.updateTags(created.getId(), List.of("finance", "shared")))
+                .then(applicationPageService.createApplication(hrApp, workspaceId))
+                .flatMap(created -> applicationService.updateTags(created.getId(), List.of("hr", "shared")))
+                .thenMany(applicationService.findByWorkspaceIdAndTag(workspaceId, "finance"))
+                .collectList();
+
+        StepVerifier.create(resultMono)
+                .assertNext(apps -> {
+                    assertThat(apps).hasSize(1);
+                    assertThat(apps.get(0).getName()).isEqualTo("AppTags Finance");
+                    assertThat(apps.get(0).getTags()).contains("finance");
+                })
+                .verifyComplete();
+    }
 }
