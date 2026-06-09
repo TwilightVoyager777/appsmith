@@ -97,6 +97,10 @@ public class ApplicationServiceCEImpl extends BaseService<ApplicationRepository,
 
     private static final Integer MAX_RETRIES = 5;
 
+    // Limits for user-defined application tags.
+    static final int MAX_TAGS_PER_APPLICATION = 20;
+    static final int MAX_TAG_LENGTH = 30;
+
     @Autowired
     public ApplicationServiceCEImpl(
             Validator validator,
@@ -167,6 +171,69 @@ public class ApplicationServiceCEImpl extends BaseService<ApplicationRepository,
     @Override
     public Flux<Application> findByWorkspaceId(String workspaceId, AclPermission permission) {
         return setTransientFields(repository.findByWorkspaceId(workspaceId, permission));
+    }
+
+    @Override
+    public Mono<Application> updateTags(String branchedApplicationId, List<String> tags) {
+        return Mono.fromCallable(() -> normalizeTags(tags)).flatMap(normalizedTags -> this.findById(
+                        branchedApplicationId, applicationPermission.getEditPermission())
+                .switchIfEmpty(Mono.error(new AppsmithException(
+                        AppsmithError.ACL_NO_RESOURCE_FOUND, FieldName.APPLICATION_ID, branchedApplicationId)))
+                .flatMap(branchedApplication -> {
+                    Application patch = new Application();
+                    patch.setTags(normalizedTags);
+                    return this.update(branchedApplication.getId(), patch);
+                }));
+    }
+
+    @Override
+    public Flux<Application> findByWorkspaceIdAndTag(String workspaceId, String tag) {
+        if (!StringUtils.hasLength(workspaceId)) {
+            return Flux.error(new AppsmithException(AppsmithError.INVALID_PARAMETER, FieldName.WORKSPACE_ID));
+        }
+        if (!StringUtils.hasLength(tag)) {
+            return Flux.error(new AppsmithException(AppsmithError.INVALID_PARAMETER, "tag"));
+        }
+        return setTransientFields(
+                repository.findByWorkspaceIdAndTag(workspaceId, tag.trim(), applicationPermission.getReadPermission()));
+    }
+
+    /**
+     * Normalizes a list of user-supplied tags: trims whitespace, drops blanks, de-duplicates
+     * case-insensitively (keeping the first-seen casing), and enforces length/count limits.
+     * A {@code null} input is treated as "clear all tags" and yields an empty list.
+     *
+     * @throws AppsmithException with {@link AppsmithError#INVALID_PARAMETER} if a tag is too long
+     *                           or the number of distinct tags exceeds {@link #MAX_TAGS_PER_APPLICATION}.
+     */
+    private List<String> normalizeTags(List<String> tags) {
+        List<String> normalized = new ArrayList<>();
+        if (tags == null) {
+            return normalized;
+        }
+        Set<String> seenLowercase = new HashSet<>();
+        for (String tag : tags) {
+            if (tag == null) {
+                continue;
+            }
+            String trimmed = tag.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.length() > MAX_TAG_LENGTH) {
+                throw new AppsmithException(
+                        AppsmithError.INVALID_PARAMETER, "tag (must be at most " + MAX_TAG_LENGTH + " characters)");
+            }
+            if (seenLowercase.add(trimmed.toLowerCase())) {
+                normalized.add(trimmed);
+            }
+        }
+        if (normalized.size() > MAX_TAGS_PER_APPLICATION) {
+            throw new AppsmithException(
+                    AppsmithError.INVALID_PARAMETER,
+                    "tags (a maximum of " + MAX_TAGS_PER_APPLICATION + " are allowed)");
+        }
+        return normalized;
     }
 
     /**

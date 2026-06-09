@@ -23,6 +23,7 @@ import com.appsmith.server.dtos.GitAuthDTO;
 import com.appsmith.server.dtos.PartialExportFileDTO;
 import com.appsmith.server.dtos.ReleaseItemsDTO;
 import com.appsmith.server.dtos.ResponseDTO;
+import com.appsmith.server.dtos.UpdateApplicationTagsDTO;
 import com.appsmith.server.exports.internal.ExportService;
 import com.appsmith.server.exports.internal.partial.PartialExportService;
 import com.appsmith.server.fork.internal.ApplicationForkingService;
@@ -270,6 +271,25 @@ public class ApplicationControllerCE {
         log.debug("Going to update resource from base controller with id: {}", branchedApplicationId);
         return service.updateApplicationWithPresets(branchedApplicationId, resource)
                 .map(updatedResource -> new ResponseDTO<>(HttpStatus.OK, updatedResource));
+    }
+
+    @JsonView(Views.Public.class)
+    @PutMapping("/{branchedApplicationId}/tags")
+    public Mono<ResponseDTO<Application>> updateTags(
+            @PathVariable String branchedApplicationId, @RequestBody UpdateApplicationTagsDTO resource) {
+        log.debug("Going to update tags for application with id: {}", branchedApplicationId);
+        return service.updateTags(branchedApplicationId, resource.getTags())
+                .map(updatedResource -> new ResponseDTO<>(HttpStatus.OK, updatedResource));
+    }
+
+    @JsonView(Views.Public.class)
+    @GetMapping("/tagged")
+    public Mono<ResponseDTO<List<Application>>> getApplicationsByTag(
+            @RequestParam String workspaceId, @RequestParam String tag) {
+        log.debug("Going to get applications in workspace {} tagged with {}", workspaceId, tag);
+        return service.findByWorkspaceIdAndTag(workspaceId, tag)
+                .collectList()
+                .map(applications -> new ResponseDTO<>(HttpStatus.OK, applications));
     }
 
     @JsonView(Views.Public.class)
